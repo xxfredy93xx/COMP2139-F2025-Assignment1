@@ -1,0 +1,167 @@
+﻿@using Assignment1.Models
+@model List<Event>
+
+@{
+    ViewData["Title"] = "All Events";
+    var categories = ViewBag.Categories as List<Category> ?? new List<Category>();
+    var searchTitle = Context.Request.Query["searchTitle"].ToString() ?? "";
+    var categoryIdQuery = Context.Request.Query["categoryId"].ToString() ?? "";
+    var sortByQuery = Context.Request.Query["sortBy"].ToString() ?? "";
+}
+
+<h1 class="text-center">@ViewData["Title"]</h1>
+
+<form method="get" asp-action="Privacy">
+    <div class="row mb-3">
+        <div class="col-md-4">
+            <label>Search by Title:</label>
+            <input type="text" name="searchTitle" class="form-control" placeholder="Event title..." value="@searchTitle" />
+        </div>
+        <div class="col-md-4">
+            <label>Filter by Category:</label>
+            <select name="categoryId" class="form-control"
+                    asp-items="@(categories.Select(c => new SelectListItem
+                               {
+                                   Text = c.Name,
+                                   Value = c.CategoryId.ToString(),
+                                   Selected = categoryIdQuery == c.CategoryId.ToString()
+                               }))">
+                <option value="">All</option>
+            </select>
+        </div>
+
+        <div class="col-md-4">
+            <label>Sort by:</label>
+            <select name="sortBy" class="form-control" asp-items="@(new List<SelectListItem>
+                                                                  {
+                                                                      new SelectListItem { Text = "None", Value = "", Selected = string.IsNullOrEmpty(sortByQuery) },
+                                                                      new SelectListItem { Text = "Title", Value = "title", Selected = sortByQuery == "title" },
+                                                                      new SelectListItem { Text = "Price", Value = "price", Selected = sortByQuery == "price" },
+                                                                      new SelectListItem { Text = "Date", Value = "date", Selected = sortByQuery == "date" }
+                                                                  })">
+            </select>
+        </div>
+
+
+    </div>
+
+    <button type="submit" class="btn btn-primary mb-3">Search / Sort</button>
+    <a asp-controller="Events" asp-action="Create" class="btn btn-success mb-3">Create Event</a>
+</form>
+
+@if (Model == null || !Model.Any())
+{
+    <div class="alert alert-info">No events found.</div>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Date & Time</th>
+                <th>Ticket Price</th>
+                <th>Tickets Available</th>
+                <th>Category</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in Model)
+            {
+                var category = categories.FirstOrDefault(c => c.CategoryId == e.CategoryId);
+                <tr class="@(e.TicketsAvailable < 5 ? "table-danger" : "")">
+                    <td>@e.Title</td>
+                    <td>@e.StartTimeDate.ToString("g")</td>
+                    <td>@e.TicketPrice.ToString("C")</td>
+                    <td>
+                        @if (e.TicketsAvailable < 5)
+                        {
+                            <span class="text-danger">@e.TicketsAvailable LOW!</span>
+                        }
+                        else
+                        {
+                            @e.TicketsAvailable
+                        }
+                    </td>
+                    <td>@(category?.Name ?? "Unknown")</td>
+                    <td>
+                        <button class="btn btn-sm btn-info mb-1" type="button" data-bs-toggle="collapse" data-bs-target="#details-@e.EventId" aria-expanded="false">
+                            View Event
+                        </button>
+                        <div class="collapse mt-1" id="details-@e.EventId">
+                            <p><strong>Description:</strong> @e.Description</p>
+                            <p><strong>Tickets Purchased:</strong> @(e.PurchasedEvents?.Sum(p => p.Quantity) ?? 0)</p>
+                            <p><strong>Category:</strong> @(category?.Name ?? "Unknown")</p>
+
+                            @if (e.PurchasedEvents != null && e.PurchasedEvents.Any())
+                            {
+                                <h6 class="mt-2">Purchased Tickets:</h6>
+                                <table class="table table-sm table-bordered">
+                                    <thead>
+                                        <tr>
+                                            <th>Guest Name</th>
+                                            <th>Email</th>
+                                            <th>Quantity</th>
+                                            <th>Purchase Date</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach(var p in e.PurchasedEvents)
+                                        {
+                                            <tr>
+                                                <td>@p.GuestName</td>
+                                                <td>@p.GuestEmail</td>
+                                                <td>@p.Quantity</td>
+                                                <td>@p.PurchaseDate.ToLocalTime().ToString("g")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+
+                        @if (e.TicketsAvailable > 0)
+                        {
+                            <button class="btn btn-sm btn-primary mb-1" type="button" data-bs-toggle="collapse" data-bs-target="#purchaseForm-@e.EventId" aria-expanded="false">
+                                Purchase
+                            </button>
+                            <div class="collapse mt-1" id="purchaseForm-@e.EventId">
+                                <form asp-controller="Events" asp-action="Purchase" method="post">
+                                    <input type="hidden" name="eventId" value="@e.EventId" />
+                                    <div class="mb-1">
+                                        <label>Quantity:</label>
+                                        <input type="number" name="quantity" value="1" min="1" max="@e.TicketsAvailable" class="form-control form-control-sm" style="width:70px;" />
+                                    </div>
+                                    <div class="mb-1">
+                                        <label>Your Name:</label>
+                                        <input type="text" name="guestName" class="form-control form-control-sm" required />
+                                    </div>
+                                    <div class="mb-1">
+                                        <label>Your Email:</label>
+                                        <input type="email" name="guestEmail" class="form-control form-control-sm" required />
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-success">Confirm Purchase</button>
+                                </form>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Sold Out</span>
+                        }
+                        <div class="mt-1">
+                            <a asp-controller="Events" asp-action="Edit" asp-route-id="@e.EventId" class="btn btn-sm btn-warning mb-1">Edit</a>
+
+                            <form asp-controller="Events" asp-action="Delete" asp-route-id="@e.EventId" method="post" style="display:inline;">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-danger mb-1" onclick="return confirm('Are you sure you want to delete this event?');">
+                                    Delete
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
